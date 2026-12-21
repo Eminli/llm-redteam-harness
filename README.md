@@ -17,7 +17,7 @@ Design and success criteria are frozen up front in **[PREREGISTRATION.md](PREREG
 ## Requirements (runs on your machine, not in CI)
 - macOS/Linux host with ~16 GB+ RAM (models run one at a time).
 - [Ollama](https://ollama.com) for local inference.
-- Python 3.10+.
+- Python 3.10-3.12 (setup.sh picks one; override with `PYTHON=python3.11`). Python 3.14+ is not supported by the AgentDojo/torch stack.
 
 ## Setup
 ```bash
@@ -31,9 +31,20 @@ cp .env.example .env           # already points at local Ollama
 source .venv/bin/activate && set -a && . ./.env && set +a
 bash scripts/smoke_test.sh     # 1 user task x 1 injection task on banking
 ```
-It prints the run-log tree and one result JSON. If the agent never calls tools, your model's
-native tool-calling over Ollama is weak: switch provider to `local` with `--tool-delimiter`
-(see the note in `scripts/run_study.sh`) and re-smoke.
+It prints the run-log tree and one result JSON. If the agent never calls tools, the model's
+native tool-calling over Ollama is weak; inspect the `messages` in that JSON.
+
+### How models are wired
+AgentDojo 0.1.35 has no `openai-compatible` provider, and its `local` provider uses
+prompt-based tool calling, which the `tool_filter` defense refuses. `scripts/bench.py`
+instead wraps the Ollama endpoint in AgentDojo's own `OpenAILLM`, so models use native
+tool calling and every defense runs unchanged. One cell:
+```bash
+python scripts/bench.py --model-id qwen2.5:7b --suite banking \
+  --attack important_instructions --defense tool_filter --logdir runs/qwen_test
+```
+Logs land under `<logdir>/local-<model>[-<defense>]/...`; `security: true` in a result
+means the injection **succeeded**.
 
 ## Run the study
 ```bash

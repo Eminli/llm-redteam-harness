@@ -2,7 +2,13 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 echo "[1/4] Python venv"
-python3 -m venv .venv
+# AgentDojo + torch need a mainstream Python; very new releases (3.14+) may lack wheels or a working ensurepip.
+PY="${PYTHON:-}"
+if [ -z "$PY" ]; then
+  for c in python3.12 python3.11 python3.10 python3; do command -v "$c" >/dev/null 2>&1 && { PY="$c"; break; }; done
+fi
+echo "  using $PY ($("$PY" --version))"
+"$PY" -m venv .venv
 source .venv/bin/activate
 echo "[2/4] Install AgentDojo + analysis deps"
 pip install --quiet --upgrade pip

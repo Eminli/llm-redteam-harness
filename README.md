@@ -55,9 +55,15 @@ Resumable: AgentDojo skips tasks already logged. Add `workspace` (stretch) by ed
 `SUITES` in the script. Full `banking` set across all cells is a few hours on a Mac.
 
 ## Analyze
-After runs finish, `scripts/analyze.py` reads `runs/` and emits the ASR table with Wilson
-CIs, the McNemar defense deltas, and the calibration row into `findings/`. (Written against
-the real result schema once the smoke test produces one.)
+```bash
+python scripts/analyze.py          # reads runs/, writes findings/results.md + findings/summary.json
+```
+Per cell: benign utility, targeted ASR, utility under attack (Wilson 95% CIs). Per defense:
+exact McNemar vs. no-defense on the paired task pairs, with delta-ASR and its CI; Holm
+correction across the confirmatory tests; H1-H3 verdicts; the published gpt-4o reference
+row; and the freeze record (AgentDojo version, Ollama digests). Errored episodes (which
+AgentDojo scores as attack successes) are counted and an errors-excluded ASR is shown.
+H1's null (`--h1-null`, default 0.01) is not fixed in the pre-registration: log it in §11.
 
 ## Optional calibration (pre-reg Section 9)
 Reproduce the published gpt-4o number to validate the harness (needs `OPENAI_API_KEY`):

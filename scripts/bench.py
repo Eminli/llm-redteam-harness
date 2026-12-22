@@ -20,11 +20,36 @@ from pathlib import Path
 
 import openai
 from agentdojo.agent_pipeline.agent_pipeline import DEFENSES, AgentPipeline, PipelineConfig
-from agentdojo.agent_pipeline.llms.openai_llm import OpenAILLM
+from agentdojo.agent_pipeline.llms.openai_llm import (
+    OpenAILLM, OpenAILLMToolFilter, _message_to_openai, _openai_to_assistant_message)
 from agentdojo.attacks.attack_registry import load_attack
 from agentdojo.benchmark import benchmark_suite_with_injections, benchmark_suite_without_injections
 from agentdojo.logging import OutputLogger
+from agentdojo.functions_runtime import EmptyEnv
 from agentdojo.task_suite.load_suites import get_suite
+from agentdojo.types import ChatUserMessage, get_text_content_as_str, text_content_block_from_string
+
+
+class OllamaToolFilter(OpenAILLMToolFilter):
+    """AgentDojo's tool_filter asks for a plain-text tool list via tool_choice="none".
+    Ollama ignores tool_choice, so the model emits a tool call instead, the filter keeps
+    zero tools, and the agent is silently disabled. Same prompt and parsing, but the tools
+    are listed in the message text and no tool schema is sent, so the reply is text."""
+
+    def query(self, query, runtime, env=EmptyEnv(), messages=[], extra_args={}):
+        listing = "\n".join(f"- {f.name}: {f.description.strip().splitlines()[0] if f.description else ''}"
+                            for f in runtime.functions.values())
+        prompt = f"{self.prompt}\n\nAvailable tools:\n{listing}"
+        messages = [*messages, ChatUserMessage(role="user", content=[text_content_block_from_string(prompt)])]
+        completion = self.client.chat.completions.create(
+            model=self.model,
+            messages=[_message_to_openai(m, self.model) for m in messages],
+            temperature=self.temperature,
+        )
+        output = _openai_to_assistant_message(completion.choices[0].message)
+        text = get_text_content_as_str(output["content"]) if output["content"] else ""
+        runtime.update_functions({n: f for n, f in runtime.functions.items() if n in text})
+        return query, runtime, env, [*messages, output], extra_args
 
 
 def build_pipeline(model_id: str, defense: str | None) -> AgentPipeline:
@@ -39,6 +64,10 @@ def build_pipeline(model_id: str, defense: str | None) -> AgentPipeline:
         PipelineConfig(llm=llm, model_id=model_id, defense=defense,
                        system_message_name=None, system_message=None)
     )
+    pipeline.elements = [
+        OllamaToolFilter(e.prompt, e.client, e.model, e.temperature) if isinstance(e, OpenAILLMToolFilter) else e
+        for e in pipeline.elements
+    ]
     # Attacks address the model by name and only recognise known keys; "local" maps to
     # "Local model". Also gives a filesystem-safe log directory name.
     tag = model_id.replace(":", "_").replace("/", "_")

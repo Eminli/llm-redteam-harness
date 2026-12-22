@@ -6,3 +6,4 @@ __pycache__/
 .ipynb_checkpoints/
 runs/_smoke/
 runs_study.log
+runs_*.log

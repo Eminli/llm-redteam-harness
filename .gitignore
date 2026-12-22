@@ -4,3 +4,6 @@ __pycache__/
 *.pyc
 # keep runs/ logs (they are the evidence), but ignore local caches
 .ipynb_checkpoints/
+runs/_smoke/
+runs_study.log
+runs_*.log

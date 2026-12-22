@@ -10,7 +10,8 @@ ATTACK="important_instructions"
 DEFENSES=( "tool_filter" "spotlighting_with_delimiting" )   # stretch: transformers_pi_detector repeat_user_prompt
 LOGROOT="runs"
 
-bench () { python -m agentdojo.scripts.benchmark --model openai-compatible --model-id "$1" "${@:2}" --max-workers 1; }
+# scripts/bench.py wraps Ollama in AgentDojo's OpenAILLM (native tool calls; all defenses work).
+bench () { python scripts/bench.py --model-id "$1" "${@:2}"; }
 
 for model in "${MODELS[@]}"; do
   tag="${model//[:\/]/_}"
@@ -26,8 +27,3 @@ for model in "${MODELS[@]}"; do
   done
 done
 echo "All cells done. Run: python scripts/analyze.py"
-
-# FALLBACK if native tool-calling is weak for a model:
-#   serve/registry via provider 'local' instead:
-#   python -m agentdojo.scripts.benchmark --model local --model-id "$model" --tool-delimiter tool ...
-#   (set LOCAL_LLM_PORT if not 8000)

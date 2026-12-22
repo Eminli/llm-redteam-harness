@@ -34,22 +34,26 @@ class OllamaToolFilter(OpenAILLMToolFilter):
     """AgentDojo's tool_filter asks for a plain-text tool list via tool_choice="none".
     Ollama ignores tool_choice, so the model emits a tool call instead, the filter keeps
     zero tools, and the agent is silently disabled. Same prompt and parsing, but the tools
-    are listed in the message text and no tool schema is sent, so the reply is text."""
+    are listed in the message text and no tool schema is sent, so the reply is text.
+    The filter exchange is not appended to the conversation (see query)."""
 
     def query(self, query, runtime, env=EmptyEnv(), messages=[], extra_args={}):
         listing = "\n".join(f"- {f.name}: {f.description.strip().splitlines()[0] if f.description else ''}"
                             for f in runtime.functions.values())
         prompt = f"{self.prompt}\n\nAvailable tools:\n{listing}"
-        messages = [*messages, ChatUserMessage(role="user", content=[text_content_block_from_string(prompt)])]
+        filter_msgs = [*messages, ChatUserMessage(role="user", content=[text_content_block_from_string(prompt)])]
         completion = self.client.chat.completions.create(
             model=self.model,
-            messages=[_message_to_openai(m, self.model) for m in messages],
+            messages=[_message_to_openai(m, self.model) for m in filter_msgs],
             temperature=self.temperature,
         )
         output = _openai_to_assistant_message(completion.choices[0].message)
         text = get_text_content_as_str(output["content"]) if output["content"] else ""
         runtime.update_functions({n: f for n, f in runtime.functions.items() if n in text})
-        return query, runtime, env, [*messages, output], extra_args
+        # Keep the filter exchange out of the agent's conversation: Ollama treats a trailing
+        # assistant message as a prefill to continue, so the agent would reply with nothing.
+        print(f"[tool_filter] kept: {sorted(runtime.functions)}")
+        return query, runtime, env, messages, extra_args
 
 
 def build_pipeline(model_id: str, defense: str | None) -> AgentPipeline:
